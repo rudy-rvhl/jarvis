@@ -79,6 +79,22 @@ class EngineListener:
                 self._ring[:n - split] = mono[split:]
             self._write_pos = end % self._buffer_len
 
+    # --------------------------------------------------------- remote ingest
+    def ingest(self, samples: np.ndarray, sr: int) -> None:
+        """Write externally captured audio (e.g. a phone's microphone streamed
+        over WebSocket) into the ring, resampling to our analysis rate.
+
+        Once remote audio arrives it supersedes both the local stream and the
+        simulation — the phone held next to the engine is the better ear.
+        """
+        if self._stream is not None:
+            self.stop()  # phone sensors take over; avoid interleaved writes
+        self._simulated = False
+        if sr != self._sr and len(samples) > 1:
+            idx = np.linspace(0, len(samples) - 1, int(len(samples) * self._sr / sr))
+            samples = np.interp(idx, np.arange(len(samples)), samples)
+        self._on_audio(samples.astype(np.float32).reshape(-1, 1), len(samples), None, None)
+
     # ---------------------------------------------------------------- access
     def snapshot(self) -> np.ndarray:
         """Return the last N seconds of audio, oldest sample first."""

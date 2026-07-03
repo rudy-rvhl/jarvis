@@ -28,13 +28,30 @@ BANNER = r"""
 
 
 def main() -> None:
+    import os
+
+    # HTTPS: mobile browsers only grant camera/microphone access to secure
+    # origins, so phone-sensor mode requires TLS. Generate a self-signed pair
+    # with `python scripts/make_cert.py`, then set both paths in .env.
+    certfile = os.environ.get("SSL_CERTFILE", "").strip() or None
+    keyfile = os.environ.get("SSL_KEYFILE", "").strip() or None
+    scheme = "https" if certfile and keyfile else "http"
+
     print(BANNER)
-    print(f"  HUD:  http://localhost:{CONFIG.hud_port}\n")
+    print(f"  HUD:  {scheme}://localhost:{CONFIG.hud_port}")
+    if scheme == "http":
+        print("  Note: phone camera/mic capture requires HTTPS — "
+              "run scripts/make_cert.py and set SSL_CERTFILE/SSL_KEYFILE.\n")
+    else:
+        print("  TLS enabled — phone sensors may be linked.\n")
+
     uvicorn.run(
         "moto_jarvis.server:app",
         host="0.0.0.0",
         port=CONFIG.hud_port,
         log_level="warning",  # our own logs carry the narrative
+        ssl_certfile=certfile,
+        ssl_keyfile=keyfile,
     )
 
 

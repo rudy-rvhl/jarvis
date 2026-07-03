@@ -63,6 +63,15 @@ class Orchestrator:
         self._camera = None
         self._responding = asyncio.Lock()  # one reply at a time, Sir
 
+        # Remote sensors (phone camera/mic streamed over WebSocket). A fresh
+        # remote frame supersedes the local camera; remote audio supersedes
+        # the local microphone (see EngineListener.ingest).
+        self._remote_frame: np.ndarray | None = None
+        self._remote_frame_ts: float = 0.0
+        self._warned_no_cv2 = False
+
+    REMOTE_FRESHNESS_S = 2.0  # a phone feed older than this is considered gone
+
     # ------------------------------------------------------------- lifecycle
     async def start(self) -> None:
         self.listener.start()
@@ -122,6 +131,12 @@ class Orchestrator:
             await asyncio.sleep(max(0.0, interval - (time.monotonic() - t0)))
 
     def _grab_frame(self) -> np.ndarray:
+        # A live phone feed is the preferred set of eyes
+        if (
+            self._remote_frame is not None
+            and time.time() - self._remote_frame_ts < self.REMOTE_FRESHNESS_S
+        ):
+            return self._remote_frame
         if self._camera is not None:
             ok, frame = self._camera.read()
             if ok:
@@ -197,8 +212,37 @@ class Orchestrator:
                     {"type": "jarvis_done", "focus": self.jarvis.focus_label}
                 )
 
-    async def handle_voice_pcm(self, pcm16: bytes) -> None:
-        """A complete VAD-gated utterance arrived from the mic path."""
-        text = await self.transcriber.transcribe_pcm(pcm16)
+    async def handle_voice_pcm(self, pcm16: bytes, sample_rate: int = 16_000) -> None:
+        """A complete utterance arrived (VAD-gated mic, or phone hold-to-talk)."""
+        text = await self.transcriber.transcribe_pcm(pcm16, sample_rate)
         if text:
             await self.handle_utterance(text)
+
+    # --------------------------------------------------------- remote sensors
+    def ingest_remote_frame(self, jpeg_b64: str) -> None:
+        """A camera frame streamed from the phone HUD. Decoded synchronously —
+        a 640-px JPEG decodes in ~1 ms, well under our frame budget."""
+        try:
+            import cv2
+        except ImportError:
+            if not self._warned_no_cv2:
+                self._warned_no_cv2 = True
+                log.warning("Phone camera frames received but opencv-python is "
+                            "not installed — unable to decode them, Sir.")
+            return
+        try:
+            buf = np.frombuffer(base64.b64decode(jpeg_b64), np.uint8)
+            frame = cv2.imdecode(buf, cv2.IMREAD_COLOR)
+            if frame is not None:
+                self._remote_frame = frame
+                self._remote_frame_ts = time.time()
+        except Exception as exc:
+            log.debug("Undecodable remote frame: %s", exc)
+
+    def ingest_remote_audio(self, pcm_b64: str, sample_rate: int) -> None:
+        """Continuous engine audio (16-bit PCM) streamed from the phone mic."""
+        try:
+            pcm = np.frombuffer(base64.b64decode(pcm_b64), dtype=np.int16)
+            self.listener.ingest(pcm.astype(np.float32) / 32768.0, sample_rate)
+        except Exception as exc:
+            log.debug("Undecodable remote audio: %s", exc)

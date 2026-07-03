@@ -141,4 +141,35 @@ boot and reports it — politely, of course.
 
 ---
 
+## 6. Phone Mode — your phone as J.A.R.V.I.S.'s eyes and ears
+
+The HUD can capture the **phone's** camera and microphone and stream them to
+the server, so you hold the phone up to the bike and the vision/audio
+pipelines analyse *that* feed (annotated AR frames stream straight back to
+the phone's screen).
+
+Browsers only grant camera/mic access to **secure origins**, so phone mode
+needs HTTPS:
+
+```bash
+pip install cryptography
+python scripts/make_cert.py        # writes certs/ + prints the .env lines
+# add the printed SSL_CERTFILE / SSL_KEYFILE lines to .env, restart the server
+```
+
+Then, on the phone (same Wi-Fi as the computer):
+
+1. Browse to `https://<computer-LAN-IP>:8720` — accept the one-time
+   self-signed-certificate warning (*Advanced → Proceed*).
+2. Tap **⧉ LINK SENSORS** and grant camera + microphone access.
+3. Point the rear camera at the bike — detections and AR reticles appear on
+   the live feed; engine audio is diagnosed continuously.
+4. **Hold 🎙 HOLD TO TALK**, speak, release — Whisper transcribes and
+   J.A.R.V.I.S. replies.
+
+> Prefer a warning-free setup? Put the computer and phone on
+> [Tailscale](https://tailscale.com) and use `tailscale cert` for real HTTPS.
+
+---
+
 *Iron Man not included. Batteries, sarcasm, and torque specs sold separately.*

@@ -67,10 +67,29 @@ async def websocket_endpoint(ws: WebSocket) -> None:
         while True:
             raw = await ws.receive_text()
             msg = json.loads(raw)
-            if msg.get("type") == "say" and _orchestrator:
+            if _orchestrator is None:
+                continue
+            kind = msg.get("type")
+            if kind == "say":
                 # Fire-and-forget so the socket keeps receiving broadcasts
                 asyncio.create_task(
                     _orchestrator.handle_utterance(str(msg.get("text", "")))
+                )
+            elif kind == "frame":
+                # Phone camera frame (base64 JPEG) — becomes the active eyes
+                _orchestrator.ingest_remote_frame(msg.get("jpeg", ""))
+            elif kind == "engine_audio":
+                # Continuous phone-mic PCM — becomes the active ears
+                _orchestrator.ingest_remote_audio(
+                    msg.get("pcm", ""), int(msg.get("sr", 16_000))
+                )
+            elif kind == "utterance":
+                # A complete hold-to-talk voice clip → Whisper → J.A.R.V.I.S.
+                import base64 as _b64
+
+                pcm = _b64.b64decode(msg.get("pcm", ""))
+                asyncio.create_task(
+                    _orchestrator.handle_voice_pcm(pcm, int(msg.get("sr", 16_000)))
                 )
     except WebSocketDisconnect:
         pass

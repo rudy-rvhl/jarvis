@@ -99,8 +99,34 @@
     text-transform:uppercase}
   #send:hover{background:var(--gold);color:#140a00}
 
+  /* Sensor-link + hold-to-talk controls */
+  .ctl{background:transparent;border:1px solid var(--line);color:var(--gold);
+    padding:6px 14px;font-size:10px;letter-spacing:.25em;cursor:pointer;
+    text-transform:uppercase;font-family:inherit}
+  .ctl:hover{border-color:var(--gold)}
+  .ctl.on{background:var(--gold);color:#140a00;box-shadow:0 0 14px rgba(240,161,60,.5)}
+  #talk{border:1px solid var(--gold);color:var(--gold);padding:0 18px;
+    font-size:11px;letter-spacing:.2em;background:transparent;cursor:pointer;
+    text-transform:uppercase;user-select:none;-webkit-user-select:none;
+    touch-action:none}
+  #talk.rec{background:var(--alert);border-color:var(--alert);color:#fff;
+    box-shadow:0 0 18px rgba(255,92,60,.6);animation:pulse 1s infinite}
+
   ::-webkit-scrollbar{width:4px}
   ::-webkit-scrollbar-thumb{background:var(--gold-lo)}
+
+  /* ── Phone layout: stack the panels, allow scrolling ─────────────── */
+  @media (max-width:900px){
+    html,body{overflow:auto}
+    .grid{position:static;grid-template-columns:1fr;
+      grid-template-rows:auto auto auto auto;height:auto;min-height:100%}
+    header{grid-column:1}
+    #vision{grid-column:1;grid-row:auto}
+    #acoustic{grid-column:1;grid-row:auto}
+    #console{grid-column:1;grid-row:auto;min-height:320px}
+    #halo{position:fixed}
+    header .sub{display:none}
+  }
 </style>
 </head>
 <body>
@@ -113,6 +139,7 @@
   <header>
     <span class="logo">J.<b>A</b>.R.<b>V</b>.I.S.</span>
     <span class="sub">Moto · Servicing Interface</span>
+    <button class="ctl" id="link">⧉ Link Sensors</button>
     <span class="status"><span class="dot"></span><span id="statusText">INITIALISING…</span></span>
   </header>
 
@@ -138,6 +165,7 @@
     <div id="inputRow">
       <input id="say" placeholder="Speak or type… e.g. “Jarvis, the bike sounds rough at idle.”"
              autocomplete="off">
+      <button id="talk">🎙 Hold to Talk</button>
       <button id="send">Transmit</button>
     </div>
   </section>
@@ -277,7 +305,8 @@ function addLine(cls, text){
 
 let ws, reconnectDelay = 500;
 function connect(){
-  ws = new WebSocket(`ws://${location.host}/ws`);
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  ws = new WebSocket(`${proto}://${location.host}/ws`);
   ws.onopen  = ()=>{ $('statusText').textContent='ONLINE'; reconnectDelay=500; };
   ws.onclose = ()=>{ $('statusText').textContent='RECONNECTING…';
     setTimeout(connect, reconnectDelay=Math.min(reconnectDelay*2, 8000)); };
@@ -381,6 +410,144 @@ function drawSpectro(grid){
     sx.fillRect(c*cw, r*ch, Math.ceil(cw), Math.ceil(ch));
   }
 }
+
+/* ════════════════════════════════════════════════════════════════════
+   SENSOR LINK — turn this phone into J.A.R.V.I.S.'s eyes and ears.
+
+   Camera : rear camera → 640px JPEG frames over WS (~5 fps). The server
+            runs detection + AR and broadcasts the annotated frame back,
+            so the "Visual Diagnostics" panel shows your own camera with
+            golden reticles on it.
+   Mic    : raw PCM (no browser noise suppression — the engine IS the
+            signal), downsampled to 16 kHz Int16, streamed continuously
+            for acoustic diagnostics.
+   Talk   : hold the button; the same mic buffers your words and ships
+            the clip to Whisper on release.
+
+   NOTE: browsers only allow camera/mic on secure origins — serve over
+   HTTPS (scripts/make_cert.py) when opening from a phone.
+   ════════════════════════════════════════════════════════════════════ */
+let sensorsOn = false, mediaStream = null, videoEl = null, frameTimer = null;
+let audioCtx = null, procNode = null, srcNode = null;
+let talkBuf = [], talking = false;
+const TARGET_SR = 16000;
+
+function downsample(f32, fromSR){
+  if (fromSR === TARGET_SR) return f32;
+  const ratio = fromSR / TARGET_SR;
+  const out = new Float32Array(Math.floor(f32.length / ratio));
+  for (let i = 0; i < out.length; i++) out[i] = f32[Math.floor(i * ratio)];
+  return out;
+}
+function toPCM16b64(f32){
+  const i16 = new Int16Array(f32.length);
+  for (let i = 0; i < f32.length; i++){
+    const s = Math.max(-1, Math.min(1, f32[i]));
+    i16[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+  }
+  const bytes = new Uint8Array(i16.buffer);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000)
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+async function linkSensors(){
+  if (sensorsOn){ unlinkSensors(); return; }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    addLine('jarvis', 'I regret the browser withholds camera and microphone '
+      + 'access on insecure pages, Sir. Serve me over HTTPS — '
+      + 'scripts/make_cert.py will oblige.');
+    return;
+  }
+  try{
+    mediaStream = await navigator.mediaDevices.getUserMedia({
+      video:{ facingMode:{ ideal:'environment' }, width:{ ideal:1280 } },
+      audio:{ echoCancellation:false, noiseSuppression:false, autoGainControl:false },
+    });
+  }catch(err){
+    addLine('jarvis', `Sensor access was declined (${err.name}). `
+      + 'Do grant the permission when the browser asks, Sir.');
+    return;
+  }
+
+  /* Camera → periodic JPEG frames */
+  videoEl = document.createElement('video');
+  videoEl.playsInline = true; videoEl.muted = true;
+  videoEl.srcObject = mediaStream;
+  await videoEl.play();
+  const cap = document.createElement('canvas');
+  frameTimer = setInterval(()=>{
+    if (!ws || ws.readyState !== 1 || ws.bufferedAmount > 500000) return;
+    const vw = videoEl.videoWidth, vh = videoEl.videoHeight;
+    if (!vw) return;
+    cap.width = 640; cap.height = Math.round(640 * vh / vw);
+    cap.getContext('2d').drawImage(videoEl, 0, 0, cap.width, cap.height);
+    const jpeg = cap.toDataURL('image/jpeg', 0.6).split(',')[1];
+    ws.send(JSON.stringify({ type:'frame', jpeg }));
+  }, 200); /* 5 fps — plenty for wrenching, gentle on Wi-Fi */
+
+  /* Mic → continuous engine PCM + hold-to-talk buffering */
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  await audioCtx.resume();
+  srcNode = audioCtx.createMediaStreamSource(mediaStream);
+  procNode = audioCtx.createScriptProcessor(4096, 1, 1);
+  procNode.onaudioprocess = (e)=>{
+    const ds = downsample(e.inputBuffer.getChannelData(0), audioCtx.sampleRate);
+    if (talking) talkBuf.push(new Float32Array(ds));
+    if (ws && ws.readyState === 1 && ws.bufferedAmount < 500000)
+      ws.send(JSON.stringify({ type:'engine_audio', pcm: toPCM16b64(ds), sr: TARGET_SR }));
+  };
+  srcNode.connect(procNode);
+  procNode.connect(audioCtx.destination); /* required for the node to fire */
+
+  sensorsOn = true;
+  $('link').classList.add('on');
+  $('link').textContent = '⧉ Sensors Linked';
+  addLine('jarvis', 'Device optics and audio linked. I see what you see, '
+    + 'and hear what you hear — within reason.');
+}
+
+function unlinkSensors(){
+  clearInterval(frameTimer);
+  if (procNode) procNode.disconnect();
+  if (srcNode) srcNode.disconnect();
+  if (audioCtx) audioCtx.close();
+  if (mediaStream) mediaStream.getTracks().forEach(t=>t.stop());
+  mediaStream = videoEl = procNode = srcNode = audioCtx = null;
+  sensorsOn = false;
+  $('link').classList.remove('on');
+  $('link').textContent = '⧉ Link Sensors';
+}
+$('link').onclick = linkSensors;
+
+/* Hold-to-talk — press, speak, release */
+function talkStart(e){
+  e.preventDefault();
+  if (!sensorsOn){
+    addLine('jarvis', 'Link the sensors first, if you would — the button above.');
+    return;
+  }
+  talking = true; talkBuf = [];
+  $('talk').classList.add('rec');
+}
+function talkEnd(e){
+  e.preventDefault();
+  if (!talking) return;
+  talking = false;
+  $('talk').classList.remove('rec');
+  const total = talkBuf.reduce((n,c)=>n+c.length, 0);
+  if (total < TARGET_SR * 0.3) return; /* <300 ms — a mis-tap, not a request */
+  const joined = new Float32Array(total);
+  let off = 0; for (const c of talkBuf){ joined.set(c, off); off += c.length; }
+  talkBuf = [];
+  if (ws && ws.readyState === 1)
+    ws.send(JSON.stringify({ type:'utterance', pcm: toPCM16b64(joined), sr: TARGET_SR }));
+}
+$('talk').addEventListener('pointerdown', talkStart);
+$('talk').addEventListener('pointerup', talkEnd);
+$('talk').addEventListener('pointercancel', talkEnd);
+$('talk').addEventListener('pointerleave', talkEnd);
 
 /* Input */
 function transmit(){
