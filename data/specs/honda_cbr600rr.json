@@ -1,0 +1,70 @@
+{
+  "display_name": "Honda CBR600RR (2007-2012)",
+  "overview": {
+    "engine": "599cc liquid-cooled inline-four, DOHC, 16 valves",
+    "idle_rpm": "1300 ± 100",
+    "spark_plug": "NGK IMR9C-9HES, gap 0.80-0.90 mm",
+    "wet_weight_kg": 186
+  },
+  "torque_specs": {
+    "oil_drain_bolt_nm": 30,
+    "oil_filter_nm": 26,
+    "axle_nut_front_nm": 59,
+    "axle_nut_rear_nm": 113,
+    "brake_caliper_mount_front_nm": 30,
+    "brake_disc_bolts_nm": 20,
+    "spark_plug_nm": 16,
+    "rear_sprocket_nuts_nm": 64,
+    "handlebar_clamp_nm": 26,
+    "note": "Values from the Honda service manual; always use a calibrated torque wrench."
+  },
+  "fluids": {
+    "engine_oil": "Pro Honda GN4 10W-30 (or SAE 10W-30, JASO T903 MA)",
+    "oil_capacity_l": {"drain_only": 2.8, "with_filter": 3.1, "overhaul": 3.5},
+    "coolant": "Pro Honda HP Coolant, 50/50 pre-mix",
+    "coolant_capacity_l": 2.28,
+    "brake_fluid": "DOT 4",
+    "fork_oil": "Honda SS-47 (10W), 434 cc per leg"
+  },
+  "chain": {
+    "type": "525 O-ring, 116 links",
+    "slack_mm": {"min": 25, "max": 35},
+    "measure_point": "midway between sprockets on the lower run, bike on side stand",
+    "wear_limit": "replace if 21-pin length exceeds 319.4 mm",
+    "lube_interval_km": 800
+  },
+  "valves": {
+    "intake_clearance_mm": {"min": 0.16, "max": 0.24},
+    "exhaust_clearance_mm": {"min": 0.25, "max": 0.33},
+    "check_interval_km": 26000,
+    "method": "shim-under-bucket; measure cold"
+  },
+  "carburetor": {
+    "note": "2007+ CBR600RR is fuel injected (PGM-DSFI); 'carburetor-like' idle faults usually trace to the starter valves (throttle body sync) or the IACV.",
+    "starter_valve_sync": "synchronise to within 20 mmHg across cylinders at idle",
+    "idle_adjust": "1300 ± 100 rpm via the idle knob, engine warm"
+  },
+  "electrical": {
+    "battery": "YTZ10S, 12V 8.6Ah",
+    "charging_output": "0.5 kW @ 5000 rpm",
+    "stator_resistance_ohm": {"min": 0.1, "max": 1.0, "note": "measured between yellow leads, engine cold"},
+    "regulator_charging_voltage": "13.0-15.5 V @ 5000 rpm"
+  },
+  "brakes": {
+    "pad_wear_limit": "replace at wear-groove disappearance",
+    "disc_thickness_front_mm": {"standard": 4.5, "service_limit": 3.5},
+    "disc_thickness_rear_mm": {"standard": 5.0, "service_limit": 4.0},
+    "bleed_sequence": "master cylinder outward; upper caliper banjo first"
+  },
+  "tires": {
+    "front": "120/70ZR-17, 2.50 bar (36 psi)",
+    "rear": "180/55ZR-17, 2.90 bar (42 psi)",
+    "tread_service_limit_mm": {"front": 1.5, "rear": 2.0}
+  },
+  "maintenance_schedule": {
+    "every_1000_km": ["chain slack + lube", "tire pressures", "general fastener check"],
+    "every_12000_km": ["engine oil + filter", "air filter inspect", "brake fluid level"],
+    "every_24000_km": ["spark plugs", "coolant replace", "brake fluid replace"],
+    "every_26000_km": ["valve clearance check"]
+  }
+}

@@ -1,0 +1,24 @@
+# ── Core (required) ─────────────────────────────────────────────────────────
+anthropic>=0.80.0          # Claude — the mind of J.A.R.V.I.S.
+fastapi>=0.115.0           # HUD server
+uvicorn[standard]>=0.32.0  # ASGI runner
+websockets>=13.0           # HUD <-> orchestrator bridge
+numpy>=1.26.0              # every pipeline speaks NumPy
+python-dotenv>=1.0.0       # .env loading
+
+# ── Vision (optional — enables camera diagnostics) ──────────────────────────
+opencv-python>=4.10.0      # capture + classical CV fault heuristics
+ultralytics>=8.3.0         # YOLOv8 component detection
+
+# ── Audio (optional — enables engine listening) ─────────────────────────────
+librosa>=0.10.2            # spectrograms, onset/tempo analysis
+sounddevice>=0.5.0         # low-latency microphone capture
+scipy>=1.13.0              # filtering
+
+# ── Speech (optional — enables hands-free voice) ────────────────────────────
+openai-whisper>=20240930   # local STT
+webrtcvad>=2.0.10          # voice activity detection
+elevenlabs>=1.9.0          # British-butler TTS
+
+# ── RAG (optional — enables manual/spec retrieval beyond bundled JSON) ─────
+chromadb>=0.5.0            # vector store for service manuals

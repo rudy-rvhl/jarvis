@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Moto-J.A.R.V.I.S.</title>
+<style>
+  /* ── The golden J.A.R.V.I.S. palette ─────────────────────────────── */
+  :root{
+    --bg:      #060402;
+    --gold:    #f0a13c;
+    --gold-hi: #ffd98a;
+    --gold-lo: #7a4d16;
+    --panel:   rgba(24, 14, 4, .72);
+    --line:    rgba(240, 161, 60, .35);
+    --alert:   #ff5c3c;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:var(--bg);overflow:hidden;
+    font-family:"Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    color:var(--gold-hi)}
+
+  /* Full-screen holographic ring canvas — the heart of the interface */
+  #halo{position:fixed;inset:0;z-index:0}
+
+  .vignette{position:fixed;inset:0;z-index:1;pointer-events:none;
+    background:radial-gradient(ellipse at center,
+      transparent 40%, rgba(0,0,0,.55) 78%, rgba(0,0,0,.9) 100%)}
+
+  /* Faint scanlines, because we are nothing without atmosphere */
+  .scan{position:fixed;inset:0;z-index:1;pointer-events:none;opacity:.05;
+    background:repeating-linear-gradient(0deg, #000 0 1px, transparent 1px 3px)}
+
+  .grid{position:fixed;inset:0;z-index:2;display:grid;pointer-events:none;
+    grid-template-columns:340px 1fr 340px;
+    grid-template-rows:64px 1fr 220px;
+    gap:14px;padding:14px}
+  .grid > *{pointer-events:auto}
+
+  header{grid-column:1/4;display:flex;align-items:center;gap:18px;
+    border-bottom:1px solid var(--line);padding:0 8px 10px}
+  header .logo{font-size:22px;letter-spacing:.42em;font-weight:300;color:var(--gold)}
+  header .logo b{font-weight:700;color:var(--gold-hi)}
+  header .sub{font-size:10px;letter-spacing:.3em;color:var(--gold);opacity:.6;
+    text-transform:uppercase}
+  header .status{margin-left:auto;font-size:11px;letter-spacing:.2em;color:var(--gold)}
+  header .status .dot{display:inline-block;width:8px;height:8px;border-radius:50%;
+    background:var(--gold);box-shadow:0 0 8px var(--gold);margin-right:8px;
+    animation:pulse 2s infinite}
+  @keyframes pulse{50%{opacity:.35}}
+
+  .panel{background:var(--panel);border:1px solid var(--line);
+    backdrop-filter:blur(3px);position:relative;padding:12px;overflow:hidden}
+  .panel::before,.panel::after{content:"";position:absolute;width:14px;height:14px;
+    border-color:var(--gold);border-style:solid}
+  .panel::before{top:-1px;left:-1px;border-width:2px 0 0 2px}
+  .panel::after{bottom:-1px;right:-1px;border-width:0 2px 2px 0}
+  .panel h2{font-size:10px;letter-spacing:.32em;text-transform:uppercase;
+    color:var(--gold);opacity:.85;margin-bottom:10px}
+
+  /* Left column — visual diagnostics */
+  #vision{grid-column:1;grid-row:2;display:flex;flex-direction:column}
+  #feed{width:100%;aspect-ratio:16/9;background:#000;border:1px solid var(--line);
+    object-fit:cover}
+  #feed.empty{display:flex;align-items:center;justify-content:center;
+    color:var(--gold-lo);font-size:11px;letter-spacing:.2em}
+  #detections{flex:1;overflow-y:auto;margin-top:10px;font-size:12px}
+  .det{display:flex;justify-content:space-between;padding:4px 6px;
+    border-left:2px solid var(--gold-lo);margin-bottom:4px}
+  .det.focus{border-left-color:var(--gold-hi);background:rgba(240,161,60,.12)}
+  .det .conf{color:var(--gold);opacity:.7}
+  .fault{border-left-color:var(--alert);color:#ffb3a0}
+
+  /* Right column — acoustic diagnostics */
+  #acoustic{grid-column:3;grid-row:2;display:flex;flex-direction:column}
+  #spectro{width:100%;height:120px;border:1px solid var(--line);background:#000}
+  .meter{margin-top:12px;font-size:11px;letter-spacing:.15em}
+  .meter .val{float:right;color:var(--gold-hi)}
+  .meter .bar{height:4px;background:rgba(240,161,60,.15);margin-top:4px}
+  .meter .bar i{display:block;height:100%;background:var(--gold);
+    box-shadow:0 0 6px var(--gold);width:0%;transition:width .5s}
+  #audioFindings{flex:1;overflow-y:auto;margin-top:12px;font-size:12px}
+
+  /* Bottom — the conversation */
+  #console{grid-column:1/4;grid-row:3;display:flex;flex-direction:column}
+  #log{flex:1;overflow-y:auto;font-size:13px;line-height:1.55;padding-right:6px}
+  #log .you{color:#cfe3ff;margin:4px 0}
+  #log .you::before{content:"YOU ▸ ";color:#6d90c9;font-size:10px;letter-spacing:.2em}
+  #log .jarvis{color:var(--gold-hi);margin:4px 0;text-shadow:0 0 12px rgba(240,161,60,.25)}
+  #log .jarvis::before{content:"J.A.R.V.I.S. ▸ ";color:var(--gold);font-size:10px;
+    letter-spacing:.2em}
+  #inputRow{display:flex;gap:10px;margin-top:10px}
+  #say{flex:1;background:rgba(0,0,0,.5);border:1px solid var(--line);
+    color:var(--gold-hi);padding:10px 14px;font-size:14px;outline:none;
+    letter-spacing:.03em}
+  #say:focus{border-color:var(--gold);box-shadow:0 0 14px rgba(240,161,60,.25)}
+  #send{background:transparent;border:1px solid var(--gold);color:var(--gold);
+    padding:0 22px;font-size:11px;letter-spacing:.3em;cursor:pointer;
+    text-transform:uppercase}
+  #send:hover{background:var(--gold);color:#140a00}
+
+  ::-webkit-scrollbar{width:4px}
+  ::-webkit-scrollbar-thumb{background:var(--gold-lo)}
+</style>
+</head>
+<body>
+
+<canvas id="halo"></canvas>
+<div class="vignette"></div>
+<div class="scan"></div>
+
+<div class="grid">
+  <header>
+    <span class="logo">J.<b>A</b>.R.<b>V</b>.I.S.</span>
+    <span class="sub">Moto · Servicing Interface</span>
+    <span class="status"><span class="dot"></span><span id="statusText">INITIALISING…</span></span>
+  </header>
+
+  <section class="panel" id="vision">
+    <h2>Visual Diagnostics</h2>
+    <img id="feed" class="empty" alt="" >
+    <div id="detections"></div>
+  </section>
+
+  <section class="panel" id="acoustic">
+    <h2>Acoustic Diagnostics</h2>
+    <canvas id="spectro"></canvas>
+    <div class="meter">ENGINE RPM <span class="val" id="rpmVal">—</span>
+      <div class="bar"><i id="rpmBar"></i></div></div>
+    <div class="meter">IDLE STABILITY <span class="val" id="varVal">—</span>
+      <div class="bar"><i id="varBar"></i></div></div>
+    <div id="audioFindings"></div>
+  </section>
+
+  <section class="panel" id="console">
+    <h2>Conversation</h2>
+    <div id="log"></div>
+    <div id="inputRow">
+      <input id="say" placeholder="Speak or type… e.g. “Jarvis, the bike sounds rough at idle.”"
+             autocomplete="off">
+      <button id="send">Transmit</button>
+    </div>
+  </section>
+</div>
+
+<script>
+/* ════════════════════════════════════════════════════════════════════
+   THE GOLDEN HALO — concentric holographic rings, rotating arc segments,
+   drifting ember particles. Modelled on the classic J.A.R.V.I.S. golden
+   interface: warm amber light on near-black.
+   ════════════════════════════════════════════════════════════════════ */
+const halo = document.getElementById('halo');
+const hx = halo.getContext('2d');
+let W, H, CX, CY, R;
+let activity = 0;            // 0..1 — rises while J.A.R.V.I.S. speaks
+
+function resize(){
+  W = halo.width  = innerWidth  * devicePixelRatio;
+  H = halo.height = innerHeight * devicePixelRatio;
+  CX = W/2; CY = H/2;
+  R  = Math.min(W,H) * 0.30;
+}
+addEventListener('resize', resize); resize();
+
+/* Ring definitions: [radius-frac, arc-count, speed, width, alpha] */
+const RINGS = [
+  [0.34,  3,  0.30, 1.5, .8],
+  [0.48,  5, -0.18, 1.0, .6],
+  [0.62,  7,  0.11, 2.0, .5],
+  [0.78,  4, -0.07, 1.0, .4],
+  [0.95,  9,  0.05, 1.0, .3],
+  [1.12,  2, -0.03, 3.0, .22],
+];
+
+/* Ember particles orbiting the core */
+const P = [];
+for(let i=0;i<220;i++){
+  P.push({
+    a: Math.random()*Math.PI*2,
+    r: 0.2 + Math.random()*1.1,           // radius fraction
+    s: (Math.random()-.5)*0.4,            // angular speed
+    z: Math.random(),                     // brightness seed
+    dr:(Math.random()-.5)*0.0006,         // radial drift
+  });
+}
+
+function drawHalo(t){
+  hx.clearRect(0,0,W,H);
+  const glow = 0.6 + 0.4*Math.sin(t*0.8) + activity*0.8;
+
+  /* Core bloom */
+  const g = hx.createRadialGradient(CX,CY,0, CX,CY,R*0.5);
+  g.addColorStop(0, `rgba(255,214,140,${0.16*glow})`);
+  g.addColorStop(0.4, `rgba(240,161,60,${0.07*glow})`);
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  hx.fillStyle = g;
+  hx.fillRect(0,0,W,H);
+
+  /* Concentric arc rings */
+  RINGS.forEach(([rf, arcs, speed, w, alpha], i)=>{
+    const r = R*rf * (1 + activity*0.03*Math.sin(t*3+i));
+    const rot = t*speed + i;
+    hx.lineWidth = w*devicePixelRatio;
+    for(let k=0;k<arcs;k++){
+      const a0 = rot + (k/arcs)*Math.PI*2;
+      const span = (Math.PI*2/arcs) * (0.45 + 0.25*Math.sin(t*0.6 + i*2 + k));
+      hx.strokeStyle = `rgba(240,161,60,${alpha*(0.55+0.45*Math.sin(t+k+i))})`;
+      hx.beginPath();
+      hx.arc(CX,CY,r,a0,a0+span);
+      hx.stroke();
+    }
+    /* fine tick marks on alternate rings */
+    if(i%2===0){
+      hx.strokeStyle = `rgba(255,217,138,${alpha*0.5})`;
+      hx.lineWidth = devicePixelRatio;
+      const ticks = 48;
+      for(let k=0;k<ticks;k++){
+        const a = -rot*0.5 + (k/ticks)*Math.PI*2;
+        hx.beginPath();
+        hx.moveTo(CX+Math.cos(a)*(r-4*devicePixelRatio), CY+Math.sin(a)*(r-4*devicePixelRatio));
+        hx.lineTo(CX+Math.cos(a)*(r+4*devicePixelRatio), CY+Math.sin(a)*(r+4*devicePixelRatio));
+        hx.stroke();
+      }
+    }
+  });
+
+  /* Ember particles */
+  for(const p of P){
+    p.a += p.s*0.016*(1+activity*2);
+    p.r += p.dr;
+    if(p.r<0.15||p.r>1.25){p.dr*=-1}
+    const rr = R*p.r;
+    const x = CX + Math.cos(p.a)*rr;
+    const y = CY + Math.sin(p.a)*rr*0.92;   // slight ellipse, like the film frame
+    const b = 0.25 + 0.75*Math.abs(Math.sin(t*2*p.z + p.z*7));
+    hx.fillStyle = `rgba(255,${180+Math.floor(60*p.z)},${90+Math.floor(60*p.z)},${b*(0.5+activity*0.5)})`;
+    const sz = (p.z*2+0.5)*devicePixelRatio;
+    hx.fillRect(x,y,sz,sz);
+  }
+
+  /* Radial "data spokes" that flare with activity */
+  if(activity>0.02){
+    hx.strokeStyle = `rgba(255,217,138,${0.25*activity})`;
+    hx.lineWidth = devicePixelRatio;
+    for(let k=0;k<14;k++){
+      const a = t*0.4 + k*(Math.PI*2/14);
+      hx.beginPath();
+      hx.moveTo(CX+Math.cos(a)*R*0.3, CY+Math.sin(a)*R*0.3);
+      hx.lineTo(CX+Math.cos(a)*R*(0.95+0.2*Math.sin(t*5+k)), CY+Math.sin(a)*R*(0.95+0.2*Math.sin(t*5+k)));
+      hx.stroke();
+    }
+  }
+  activity = Math.max(0, activity - 0.008);   // gentle decay back to idle
+}
+
+let start = performance.now();
+(function loop(){
+  drawHalo((performance.now()-start)/1000);
+  requestAnimationFrame(loop);
+})();
+
+/* ════════════════════════════════════════════════════════════════════
+   WEBSOCKET WIRING — live events from the orchestrator
+   ════════════════════════════════════════════════════════════════════ */
+const $ = id => document.getElementById(id);
+const log = $('log');
+let currentJarvisEl = null;
+
+function addLine(cls, text){
+  const el = document.createElement('div');
+  el.className = cls;
+  el.textContent = text;
+  log.appendChild(el);
+  log.scrollTop = log.scrollHeight;
+  return el;
+}
+
+let ws, reconnectDelay = 500;
+function connect(){
+  ws = new WebSocket(`ws://${location.host}/ws`);
+  ws.onopen  = ()=>{ $('statusText').textContent='ONLINE'; reconnectDelay=500; };
+  ws.onclose = ()=>{ $('statusText').textContent='RECONNECTING…';
+    setTimeout(connect, reconnectDelay=Math.min(reconnectDelay*2, 8000)); };
+  ws.onmessage = e => handle(JSON.parse(e.data));
+}
+connect();
+
+function handle(m){
+  switch(m.type){
+    case 'status':
+      $('statusText').textContent='ONLINE';
+      addLine('jarvis', m.text);
+      break;
+
+    case 'vision': {
+      if(m.frame){
+        $('feed').src = 'data:image/jpeg;base64,'+m.frame;
+        $('feed').classList.remove('empty');
+      }
+      const box = $('detections');
+      box.innerHTML='';
+      (m.detections||[]).forEach(d=>{
+        const el=document.createElement('div');
+        el.className='det'+(m.focus===d.label?' focus':'');
+        el.innerHTML=`<span>${d.label.replace(/_/g,' ').toUpperCase()}</span>
+                      <span class="conf">${Math.round(d.confidence*100)}%</span>`;
+        box.appendChild(el);
+      });
+      (m.faults||[]).forEach(f=>{
+        const el=document.createElement('div');
+        el.className='det fault';
+        el.innerHTML=`<span>⚠ ${f.fault.replace(/_/g,' ').toUpperCase()}</span>
+                      <span class="conf">${f.severity||''}</span>`;
+        box.appendChild(el);
+      });
+      break;
+    }
+
+    case 'audio': {
+      if(m.rpm!=null){
+        $('rpmVal').textContent = Math.round(m.rpm)+' rpm';
+        $('rpmBar').style.width = Math.min(100, m.rpm/30)+'%';
+      }
+      if(m.rpm_variance!=null){
+        const v = Math.min(100, m.rpm_variance/4);
+        $('varVal').textContent = '±'+Math.round(m.rpm_variance)+' rpm';
+        $('varBar').style.width = v+'%';
+        $('varBar').style.background = v>50 ? 'var(--alert)' : 'var(--gold)';
+      }
+      drawSpectro(m.spectrogram_preview||[]);
+      const af=$('audioFindings'); af.innerHTML='';
+      (m.findings||[]).forEach(f=>{
+        const el=document.createElement('div');
+        el.className='det fault';
+        el.innerHTML=`<span>♪ ${f.fault.replace(/_/g,' ').toUpperCase()}</span>
+                      <span class="conf">${Math.round((f.confidence||0)*100)}%</span>`;
+        af.appendChild(el);
+      });
+      break;
+    }
+
+    case 'user_said':
+      addLine('you', m.text);
+      break;
+
+    case 'jarvis_start':
+      currentJarvisEl = addLine('jarvis','');
+      activity = 1;
+      break;
+
+    case 'jarvis_token':
+      if(currentJarvisEl){
+        currentJarvisEl.textContent += m.text;
+        log.scrollTop = log.scrollHeight;
+      }
+      activity = Math.min(1, activity + 0.15);
+      break;
+
+    case 'jarvis_done':
+      if(currentJarvisEl){
+        /* strip the FOCUS[...] control directive from the display */
+        currentJarvisEl.textContent =
+          currentJarvisEl.textContent.replace(/\n?FOCUS\[[^\]]*\]\s*$/,'');
+      }
+      currentJarvisEl = null;
+      break;
+  }
+}
+
+/* Spectrogram widget — gold heat map */
+const sp = $('spectro'), sx = sp.getContext('2d');
+function drawSpectro(grid){
+  sp.width = sp.clientWidth * devicePixelRatio;
+  sp.height = sp.clientHeight * devicePixelRatio;
+  if(!grid.length) return;
+  const rows=grid.length, cols=grid[0].length;
+  const cw=sp.width/cols, ch=sp.height/rows;
+  for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){
+    const v=grid[rows-1-r][c];
+    sx.fillStyle=`rgba(${Math.floor(120+135*v)},${Math.floor(60+120*v)},${Math.floor(20+50*v)},${0.15+0.85*v})`;
+    sx.fillRect(c*cw, r*ch, Math.ceil(cw), Math.ceil(ch));
+  }
+}
+
+/* Input */
+function transmit(){
+  const inp=$('say'); const text=inp.value.trim();
+  if(!text || !ws || ws.readyState!==1) return;
+  ws.send(JSON.stringify({type:'say', text}));
+  inp.value='';
+}
+$('send').onclick = transmit;
+$('say').addEventListener('keydown', e=>{ if(e.key==='Enter') transmit(); });
+</script>
+</body>
+</html>
