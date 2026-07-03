@@ -140,6 +140,7 @@
     <span class="logo">J.<b>A</b>.R.<b>V</b>.I.S.</span>
     <span class="sub">Moto · Servicing Interface</span>
     <button class="ctl" id="link">⧉ Link Sensors</button>
+    <button class="ctl on" id="voice">🔊 Voice</button>
     <span class="status"><span class="dot"></span><span id="statusText">INITIALISING…</span></span>
   </header>
 
@@ -393,7 +394,85 @@ function handle(m){
       }
       currentJarvisEl = null;
       break;
+
+    case 'speech':          /* ElevenLabs MP3, sentence by sentence */
+      enqueueSpeech(m.audio);
+      break;
+
+    case 'speech_fallback': /* no ElevenLabs — browser voice steps in */
+      speakFallback(m.text);
+      break;
   }
+}
+
+/* ════════════════════════════════════════════════════════════════════
+   THE VOICE — J.A.R.V.I.S. speaks from THIS device.
+
+   Premium path : server streams ElevenLabs MP3 sentences → play in order.
+   Fallback path: browser speechSynthesis, tuned toward a measured,
+                  slightly-low-pitched British male — the closest a free
+                  synthesiser gets to the Iron Man cadence.
+   Browsers block audio before the first user gesture, so both paths queue
+   until you've tapped or typed anything.
+   ════════════════════════════════════════════════════════════════════ */
+let voiceOn = true, audioUnlocked = false;
+const speechQueue = [];
+let speechPlaying = false;
+
+addEventListener('pointerdown', ()=>{ audioUnlocked = true; }, {once:false});
+addEventListener('keydown',    ()=>{ audioUnlocked = true; }, {once:false});
+
+$('voice').onclick = ()=>{
+  voiceOn = !voiceOn;
+  $('voice').classList.toggle('on', voiceOn);
+  $('voice').textContent = voiceOn ? '🔊 Voice' : '🔇 Muted';
+  if(!voiceOn){
+    speechQueue.length = 0;
+    if(window.speechSynthesis) speechSynthesis.cancel();
+  }
+};
+
+function enqueueSpeech(b64){
+  if(!voiceOn) return;
+  speechQueue.push(b64);
+  pumpSpeech();
+}
+function pumpSpeech(){
+  if(speechPlaying || !speechQueue.length || !audioUnlocked){
+    if(!audioUnlocked) setTimeout(pumpSpeech, 300); /* retry after a gesture */
+    return;
+  }
+  speechPlaying = true;
+  const b64 = speechQueue.shift();
+  const audio = new Audio('data:audio/mpeg;base64,'+b64);
+  audio.onended = audio.onerror = ()=>{ speechPlaying = false; pumpSpeech(); };
+  activity = Math.min(1, activity + 0.4);   /* the halo flares as he speaks */
+  audio.play().catch(()=>{ speechPlaying = false; });
+}
+
+let britishVoice = null;
+function pickBritishVoice(){
+  if(!window.speechSynthesis) return;
+  const voices = speechSynthesis.getVoices();
+  /* Preference order: known refined en-GB males, then any en-GB */
+  const wanted = ['Daniel','Google UK English Male','Arthur','Microsoft Ryan'];
+  britishVoice =
+    voices.find(v=>wanted.some(w=>v.name.includes(w))) ||
+    voices.find(v=>v.lang==='en-GB') || null;
+}
+if(window.speechSynthesis){
+  pickBritishVoice();
+  speechSynthesis.onvoiceschanged = pickBritishVoice;
+}
+function speakFallback(text){
+  if(!voiceOn || !window.speechSynthesis) return;
+  const u = new SpeechSynthesisUtterance(text);
+  if(britishVoice) u.voice = britishVoice;
+  u.lang  = 'en-GB';
+  u.rate  = 0.95;   /* unhurried */
+  u.pitch = 0.85;   /* measured, slightly low */
+  u.onstart = ()=>{ activity = Math.min(1, activity + 0.4); };
+  speechSynthesis.speak(u);
 }
 
 /* Spectrogram widget — gold heat map */

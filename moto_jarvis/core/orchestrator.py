@@ -179,8 +179,12 @@ class Orchestrator:
             await self._broadcast({"type": "user_said", "text": text})
             await self._broadcast({"type": "jarvis_start"})
 
-            # Fan the token stream out to BOTH the HUD and the voice without
-            # letting the slower consumer throttle the faster one.
+            # Fan the token stream out to BOTH the HUD text and the voice
+            # without letting the slower consumer throttle the faster one.
+            # The voice always runs: ElevenLabs MP3 when available, otherwise
+            # speech_fallback events for the browser's built-in synthesis.
+            # Directive stripping happens sentence-wise inside the voice —
+            # tokens can split FOCUS[...] across boundaries.
             speak_queue: asyncio.Queue[str | None] = asyncio.Queue()
 
             async def _speak_feed():
@@ -190,9 +194,8 @@ class Orchestrator:
                         return
                     yield tok
 
-            speaker = (
-                asyncio.create_task(self.voice.speak_stream(_speak_feed()))
-                if self.voice.enabled else None
+            speaker = asyncio.create_task(
+                self.voice.speak_stream(_speak_feed(), self._broadcast)
             )
 
             try:
@@ -203,11 +206,10 @@ class Orchestrator:
                     manual_excerpts=excerpts,
                 ):
                     await self._broadcast({"type": "jarvis_token", "text": token})
-                    await speak_queue.put(self.jarvis.strip_directives(token))
+                    await speak_queue.put(token)
             finally:
                 await speak_queue.put(None)
-                if speaker:
-                    await speaker
+                await speaker
                 await self._broadcast(
                     {"type": "jarvis_done", "focus": self.jarvis.focus_label}
                 )

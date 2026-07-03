@@ -119,18 +119,24 @@ class Jarvis:
                 async for text in stream.text_stream:
                     reply_parts.append(text)
                     yield text
-        except anthropic.AuthenticationError:
-            fallback = (
-                f"I do apologise, {CONFIG.persona.user_title} — my connection to "
-                "the reasoning core is unavailable (the ANTHROPIC_API_KEY appears "
-                "to be missing or invalid). The sensor suites remain operational."
-            )
-            reply_parts.append(fallback)
-            yield fallback
         except anthropic.APIConnectionError:
             fallback = (
                 f"Regrettably, {CONFIG.persona.user_title}, I cannot reach the "
                 "reasoning core at present. Might I suggest checking the network?"
+            )
+            reply_parts.append(fallback)
+            yield fallback
+        except Exception as exc:
+            # A missing API key surfaces as TypeError at request time (not
+            # AuthenticationError), and we'd rather apologise gracefully than
+            # go silent for ANY reasoning-core failure.
+            log.warning("Reasoning core unavailable: %s: %s",
+                        type(exc).__name__, exc)
+            fallback = (
+                f"I do apologise, {CONFIG.persona.user_title} — my connection "
+                "to the reasoning core is unavailable (do verify the "
+                "ANTHROPIC_API_KEY in the .env file). The sensor suites "
+                "remain fully operational."
             )
             reply_parts.append(fallback)
             yield fallback
